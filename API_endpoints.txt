@@ -1,0 +1,138 @@
+قائمة نقاط نهاية (APIs) المقترحة لموقع SkyLine Travel
+
+ملاحظات عامة:
+- الموقع الحالي عبارة عن صفحات ثابتة وJS محلي يتعامل مع النماذج بدون إرسال إلى خادم.
+- أدناه مواصفات مقترحة لإرسال بيانات الحجز، تواصل المستخدم، الاشتراك بالنشرة، والبحث/الرحلات ليستخدمها مهندس الباك-أند.
+- صيغ الطلبات والاستجابات JSON افتراضية ولا تشمل آليات المصادقة (يمكن إضافة JWT/OAuth عند الحاجة).
+
+1) POST /api/contact
+الوصف: استقبال رسائل "تواصل معنا" من النموذج.
+مصدر: صفحة `contact.html`، form id `contact-form`.
+Request (JSON):
+{
+  "name": "string",          // مطلوب
+  "email": "string",         // اختياري/مطلوب حسب التحقق
+  "phone": "string",         // اختياري
+  "subject": "string",       // اختياري
+  "message": "string"       // مطلوب
+}
+Response (success, 201):
+{
+  "status": "success",
+  "message": "تم استلام رسالتك. سنتواصل معك قريباً.",
+  "ticketId": "CNT-2026-0001"
+}
+خطأ (400): حقل مفقود أو غير صالح.
+ملاحظات: تخزين في قاعدة بيانات، إرسال إشعار عبر البريد/واتساب لفريق الدعم.
+
+---
+2) POST /api/booking
+الوصف: إرسال طلب حجز من نموذج الحجز.
+مصدر: `booking.html`, form id `booking-form`.
+Request (JSON):
+{
+  "name": "string",            // مطلوب
+  "email": "string",           // مطلوب
+  "phone": "string",           // مطلوب
+  "destination": "string",     // قيمة مثل "dubai", "maldives" (مطلوب)
+  "departure": "YYYY-MM-DD",   // اختياري
+  "return": "YYYY-MM-DD",      // اختياري
+  "travelers": 2,                // عدد، مطلوب
+  "trip_type": "leisure|business|honeymoon|medical",
+  "notes": "string"
+}
+Response (success, 201):
+{
+  "status": "success",
+  "message": "تم استلام طلب الحجز.",
+  "bookingId": "BK-2026-0001",
+  "next_steps": "سيتم التواصل عبر الهاتف/البريد لتأكيد الحجز."
+}
+خطأ (422): بيانات غير صحيحة أو تنسيق تواريخ خاطئ.
+ملاحظات: يجب التحقق من التوفر، حساب الأسعار، وإرسال بريد/رسالة تأكيد.
+
+---
+3) POST /api/newsletter
+الوصف: إضافة بريد للاشتراك في النشرة.
+مصدر: النموذج في `index.html`، id `newsletter-form`.
+Request (JSON):
+{
+  "email": "string"  // مطلوب
+}
+Response (success, 201):
+{
+  "status": "success",
+  "message": "تم الاشتراك في النشرة.",
+  "subscriberId": "NL-2026-0001"
+}
+خطأ (409): البريد مسجل مسبقاً.
+
+---
+4) GET /api/trips
+الوصف: استرجاع قائمة الرحلات/الباقات (للواجهة أو لوحة إدارة).
+Query params (اختياري): `?dest=paris&limit=12&page=1`
+Response (success, 200):
+{
+  "status": "success",
+  "data": [
+    { "id": "turkey", "title": "تركيا", "price_from": 899, "days": 7, "summary": "استمتع..." },
+    ...
+  ],
+  "meta": { "page": 1, "limit": 12, "total": 24 }
+}
+
+5) GET /api/trips/:id
+الوصف: تفاصيل رحلة محددة.
+مثال: GET /api/trips/dubai
+Response (200):
+{
+  "status": "success",
+  "data": {
+    "id": "dubai",
+    "title": "دبي",
+    "price_from": 1299,
+    "days": 5,
+    "itinerary": [ { "day": 1, "title": "وصول" , "desc": "..." }, ... ],
+    "includes": ["الإقامة", "النقل"],
+    "images": ["/assets/images/dubai.jpg", ...]
+  }
+}
+
+---
+6) GET /api/search
+الوصف: بحث عن رحلات/باقات بناءً على معايير.
+Query params: `?q=paris&destination=paris&min_price=500&max_price=2000&days=7`
+Response: مشابهة لـ GET /api/trips مع نتائج مصفاة.
+
+---
+7) POST /api/feedback (اختياري)
+الوصف: استقبال تقييمات وآراء العملاء بعد الرحلة.
+Request:
+{
+  "bookingId": "BK-2026-0001",
+  "rating": 4.5,
+  "comment": "نص التقييم",
+  "author": "اسم العميل"
+}
+
+---
+نماذج CURL للأمثلة:
+- إرسال رسالة تواصل:
+curl -X POST https://example.com/api/contact \
+  -H "Content-Type: application/json" \
+  -d '{"name":"علي","email":"ali@example.com","message":"أرغب بالحجز"}'
+
+- إرسال حجز:
+curl -X POST https://example.com/api/booking \
+  -H "Content-Type: application/json" \
+  -d '{"name":"منى","phone":"01090371321","destination":"dubai","travelers":2}'
+
+
+نقاط تقنية/اقتراحات للبناء:
+- المصادقة: يمكن إضافة مفتاح API أو JWT لواجهات الإدارية.
+- حماية: تحقق من الحقول، rate-limit، وحماية ضد سبام (CAPTCHA أو تحقق البريد/هاتف).
+- إرسال الإشعارات: تكامل SMTP لإرسال تأكيدات، وWebhook/WhatsApp API للإشعارات الفورية.
+- تخزين: قاعدة بيانات (مثلاً MySQL/Postgres) للجداول: contacts, bookings, subscribers, trips, feedback.
+- واجهة إدارية (اختياري): CRUD لإدارة الوجهات والباقات ومراجعة الحجز.
+
+ملف مذكّراً: هذا التوثيق مقترح؛ الموقع الحالي لا يحتوي على استدعاءات شبكية (JS يعالج النماذج محلياً). إذا تريد ملف OpenAPI/Swagger بصيغة JSON/YAML، أستطيع توليده بناءً على المواصفات أعلاه.
